@@ -13,42 +13,33 @@ An option to downconvert the merged file is also provided. The file merge
 and downconvert is performed by FFMPEG.
 '''
 
-PROG_VERSION = 0.5
-DEBUG_ENABLED = False
+PROG_VERSION = "0.5"
 
 from argparse import ArgumentParser
 import gopro_concat as gp
 from os import chdir
 import sys
 
-def ParseInputArguments() -> list:
-    global DEBUG_ENABLED
+def ParseInputArguments() -> tuple[str, str, bool, bool]:
+    parser = ArgumentParser(description="GoPro concat automation", epilog="Merge chaptered GoPro MP4 files into one")
+    parser.add_argument('-s', '--source', action='store', help='source input path', default=None, type=str)
+    parser.add_argument('-o', '--output', action='store', help='output path', default=None, type=str)
+    parser.add_argument('-a', '--all', action='store_true', help='concat all files into one file')
+    parser.add_argument('-v', '--version', action='version', help='print version information and exit', version="%(prog)s " + PROG_VERSION)
+    parser.add_argument('-d', '--debug', action='store_true', help='print debug information')
 
-    #parser = ArgumentParser(prog="Alerta tester",description="Test create objects of Alerta", epilog="Execute automation test of CLI interface")
-    parser = ArgumentParser(description="Test create objects of Alerta", epilog="Execute automation test of CLI interface")
-    parser.add_argument('-s','--source', action='store', help='source input path', default=None, type=str)
-    parser.add_argument('-o','--output', action='store', help='ouput path', default=None, type=str)
-    parser.add_argument('-a','--all', action='store_true', help='concat all files in one file')
-    parser.add_argument('-v','--version', action='version', help='print version information and exit', version="%(prog)s " + PROG_VERSION)
-    parser.add_argument('-d','--debug', action='store_true', help='print alertinguicli information')
+    parsed_args = parser.parse_args()
 
-    parsed_args=parser.parse_args()
+    source: str | None = parsed_args.source
+    output: str | None = parsed_args.output
 
-    source = parsed_args.source
-    output = parsed_args.output
-
-    if (source is None) or (output is None):
+    if source is None or output is None:
         parser.print_help()
         sys.exit("Missing source path or output path")
 
-    DEBUG_ENABLED = parsed_args.debug
-    all_in_one = parsed_args.all
+    return source, output, parsed_args.all, parsed_args.debug
 
-    #print(parsed_args)
-
-    return [source, output, all_in_one]
-
-def gopro_main(source_path: str, output_path: str, all_in_one: bool):
+def gopro_main(source_path: str, output_path: str, all_in_one: bool, debug: bool = False) -> None:
     '''
     Get the user input and pass it into the concat and/or downconvert
     functions.
@@ -72,26 +63,21 @@ def gopro_main(source_path: str, output_path: str, all_in_one: bool):
       DownConvert (Y/N): No \n \
     ===========================================================\n ")
 
-    grouped_gopro_files = gp.get_grouped_files(source_path, DEBUG_ENABLED)
+    grouped_gopro_files = gp.get_grouped_files(source_path, debug)
     file_numer_list = sorted(list(grouped_gopro_files.keys()))
 
     chdir(output_path)
 
-    if all_in_one == True:
+    if all_in_one:
         print('Processing concat now...')
-        gp.ffmpeg_concat_as_one_file(file_numer_list, grouped_gopro_files, source_path, output_path, DEBUG_ENABLED)            
+        gp.ffmpeg_concat_as_one_file(file_numer_list, grouped_gopro_files, source_path, output_path, debug)
     else:
         print('Processing concat now...')
-        for file_number in file_numer_list:            
-            gp.ffmpeg_concat_by_file_number(file_number, grouped_gopro_files, source_path, output_path, DEBUG_ENABLED)            
-
-    #else:
-    #    print( "Processing downconvert now...")
-    #    for file_number in file_numer_list:
-    #        gp.ffmpeg_downconvert(file_number, grouped_gopro_files, source_path, output_path)
+        for file_number in file_numer_list:
+            gp.ffmpeg_concat_by_file_number(file_number, grouped_gopro_files, source_path, output_path, debug)
 
     print('FFMPEG process complete.')
 
 if __name__ == '__main__':
-    args = ParseInputArguments()
-    gopro_main(args[0], args[1], args[2])
+    source, output, all_in_one, debug = ParseInputArguments()
+    gopro_main(source, output, all_in_one, debug)

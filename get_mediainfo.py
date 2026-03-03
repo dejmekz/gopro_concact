@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 
+from typing import Any
+from pathlib import Path
 from pymediainfo import MediaInfo
 
-def get_mediainfo(source_path, file_name):
+def get_mediainfo(source_path: str, file_name: str) -> dict[str, Any]:
     '''
     Use pymediainfo lib to extract the MP4 file info.
     Pass these values back to the concat and downcovert.
     '''
-    media_dict = {}
+    media_dict: dict[str, Any] = {}
 
-    full_file_path = source_path + str(file_name)
+    full_file_path = str(Path(source_path) / file_name)
 
     media_info = MediaInfo.parse(full_file_path)
 
