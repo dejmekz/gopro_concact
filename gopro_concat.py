@@ -26,6 +26,12 @@ import get_mediainfo as media
 from datetime import datetime
 from pathlib import Path
 
+QUALITY_BITRATES: dict[str, str] = {
+    'LOW':  '5000k',
+    'MID':  '10000k',
+    'HIGH': '15000k',
+}
+
 def get_grouped_files(source_path: str, debug: bool = False) -> dict[str, list[str]]:
     '''
     Create a list of all the MP4 files in the given Source Dir.
@@ -204,9 +210,72 @@ def ffmpeg_concat_as_one_file(file_numbers: list[str], grouped_files: dict[str, 
                               stdout=output_log)
         _, _ = sp.communicate(input=b'N')
 
-def ffmpeg_downconvert(gprkey: str, gopr_dict: dict[str, list[str]], source_path: str, output_path: str) -> None:
+def ffmpeg_concat_and_downconvert_as_one_file(file_numbers: list[str], grouped_files: dict[str, list[str]], source_path: str, output_path: str, quality: str = 'MID', debug: bool = False) -> None:
+    '''
+    Concat all GoPro files and downconvert in a single ffmpeg pass.
+    quality: 'LOW' (5 Mbps), 'MID' (10 Mbps), 'HIGH' (15 Mbps)
+    '''
+
+    gpr_txt_path = create_ffmpeg_txtfile_big(file_numbers, grouped_files, source_path, output_path, debug)
+
+    firstfile = grouped_files[file_numbers[0]][0]
+    mediainfo = media.get_mediainfo(source_path, firstfile)
+
+    if debug:
+        print("MEDIA INFO: " + str(mediainfo))
+
+    bitrate = QUALITY_BITRATES[quality]
+    bufsize  = str(int(bitrate[:-1]) * 2) + 'k'
+
+    framerate: str = str(mediainfo.get('v_frame_rate', '25.000'))
+    width:     str = str(mediainfo.get('v_width', ''))
+    height:    str = str(mediainfo.get('v_height', ''))
+    a_format:  str = str(mediainfo.get('a_format', '')).lower()
+    video_siz       = width + 'x' + height
+
+    encoded_date: str | None = mediainfo.get('v_encoded_date')
+    if encoded_date is not None:
+        creation_time = 'creation_time=' + encoded_date
+        gprkey_date   = create_datetime(encoded_date)
+        mp4_output    = f'all_in_one_{quality}_{gprkey_date[:-6]}.MP4'
+    else:
+        creation_time = None
+        mp4_output    = f'all_in_one_{quality}.MP4'
+
+    if debug:
+        print(f"OUTPUT: {mp4_output} | BITRATE: {bitrate} | BUFSIZE: {bufsize}")
+
+    metadata_args: list[str] = ['-metadata', creation_time] if creation_time is not None else []
+
+    ffmpeg_cmd: list[str] = [
+        'ffmpeg', '-y', '-safe', '0', '-f', 'concat', '-i', str(gpr_txt_path),
+        '-map', '0:0', '-map', '0:1',
+        '-c:a', a_format, '-ab', '128k',
+        '-strict', '-2', '-async', '1',
+        '-c:v', 'libx264',
+        '-b:v', bitrate, '-maxrate', bitrate, '-bufsize', bufsize,
+        '-r', framerate, '-s', video_siz, '-aspect', '16:9',
+        '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-level', '41',
+        '-partitions', 'partb8x8+partp4x4+partp8x8+parti8x8',
+        '-b-pyramid', '2', '-weightb', '1', '-8x8dct', '1', '-fast-pskip', '1',
+        '-direct-pred', '1', '-coder', 'ac', '-trellis', '1',
+        '-me_method', 'hex', '-flags', '+loop',
+        '-sws_flags', 'fast_bilinear', '-sc_threshold', '40',
+        '-keyint_min', '60', '-g', '600', '-qmin', '3', '-qmax', '51',
+        *metadata_args,
+        '-sn', mp4_output
+    ]
+
+    with open(Path(output_path) / 'all_in_one_output.log', 'a') as output_log:
+        sp = subprocess.Popen(ffmpeg_cmd, shell=False,
+                              stderr=output_log, stdout=output_log)
+        _, _ = sp.communicate()
+
+
+def ffmpeg_downconvert(gprkey: str, gopr_dict: dict[str, list[str]], source_path: str, output_path: str, quality: str = 'MID') -> None:
     '''
     Use a FFMPEG subprocess call to downconvert a merged MP4 file.
+    quality: 'LOW' (5 Mbps), 'MID' (10 Mbps), 'HIGH' (15 Mbps)
     '''
 
     firstfile = gopr_dict[gprkey][0]
@@ -214,12 +283,15 @@ def ffmpeg_downconvert(gprkey: str, gopr_dict: dict[str, list[str]], source_path
 
     ffmpeg_concat_by_file_number(gprkey, gopr_dict, source_path, output_path)
 
+    bitrate = QUALITY_BITRATES[quality]
+    bufsize = str(int(bitrate[:-1]) * 2) + 'k'
+
     encoded_date: str | None = mediainfo.get('v_encoded_date')
     if encoded_date is not None:
         creation_time = 'creation_time=' + encoded_date
         mp4_source = gprkey + '_' + create_datetime(encoded_date)[:-6] + '.MP4'
     else:
-        creation_time = ''
+        creation_time = None
         mp4_source = gprkey + '.MP4'
 
     framerate: str = str(mediainfo.get('v_frame_rate', ''))
@@ -228,17 +300,19 @@ def ffmpeg_downconvert(gprkey: str, gopr_dict: dict[str, list[str]], source_path
     a_format: str = str(mediainfo.get('a_format', '')).lower()
     video_siz = width + 'x' + height
 
-    mp4_output = str(Path(output_path) / (mp4_source[:-4] + '_downconvert.mp4'))
+    mp4_output = str(Path(output_path) / (mp4_source[:-4] + f'_{quality}_downconvert.mp4'))
 
     print("MP4 SOURCE:" + mp4_source)
     print("MP4 OUTPUT:" + mp4_output)
 
+    metadata_args: list[str] = ['-metadata', creation_time] if creation_time is not None else []
+
     ffmpeg_cmd: list[str] = [
-          'ffmpeg', '-i', mp4_source, '-map', '0:0',
+          'ffmpeg', '-y', '-i', mp4_source, '-map', '0:0',
           '-map', '0:1', '-c:a', a_format, '-ab', '128k',
           '-strict', '-2', '-async', '1', '-c:v', 'libx264',
-          '-b:v', '5000k', '-maxrate', '5000k', '-bufsize',
-          '10000k', '-r', framerate, '-s', video_siz, '-aspect',
+          '-b:v', bitrate, '-maxrate', bitrate, '-bufsize', bufsize,
+          '-r', framerate, '-s', video_siz, '-aspect',
           '16:9', '-pix_fmt', 'yuv420p', '-profile:v', 'high',
           '-level', '41', '-partitions',
           'partb8x8+partp4x4+partp8x8+parti8x8', '-b-pyramid',
@@ -247,9 +321,9 @@ def ffmpeg_downconvert(gprkey: str, gopr_dict: dict[str, list[str]], source_path
           '1', '-me_method', 'hex', '-flags', '+loop',
           '-sws_flags', 'fast_bilinear', '-sc_threshold', '40',
           '-keyint_min', '60', '-g', '600', '-qmin', '3', '-qmax',
-          '51', '-metadata', creation_time, '-sn', '-y', mp4_output]
+          '51', *metadata_args, '-sn', mp4_output]
 
     with open(Path(output_path) / (gprkey + '_output.log'), 'a') as output_log:
         sp = subprocess.Popen(ffmpeg_cmd, shell=False,
                               stderr=output_log, stdout=output_log)
-        _, _ = sp.communicate(input=b'N')
+        _, _ = sp.communicate()

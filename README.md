@@ -1,34 +1,45 @@
 # Cloned from (Original)
 [GoPro-Concat-Automation](https://github.com/scuc/GoPro-Concat-Automation)
 
+[GoPro Naming Convention](https://community.gopro.com/s/article/GoPro-Camera-File-Naming-Convention?language=en_US)
+
+
 # GoPro Concat with Python and FFMPEG
 
-A Python script to stitch together large batches of
-segmented GoPro files. 
+A Python script to stitch together large batches of segmented GoPro files,
+with an optional downconvert step to reduce output file size.
 
 ## Project Description
 
-GoPro records .MP4 video files that are segmented based on a 4Gb file size limit.
-This script is used to go through a large batch of segmented GoPro files and
-merge them based on their file number and creation dates.
+GoPro records .MP4 video files that are segmented based on a 4 GB file size limit.
+This script goes through a large batch of segmented GoPro files and merges them
+based on their recording number and chapter order.
 
-**Example:**
-
-<pre>
-`GH011234.mp4` (GH 01 1234 .mp4)  1st chapter of the original video - GP0 + 01 + 1234 + .mp4
-`GH021234.mp4` (GH 02 1234 .mp4)  2nd chapter of the same video - GP0 + 02 + 1234 + .mp4
-`GH0n1234.mp4` (GH 0n 1234 .mp4) n-th chapter of the same video - GP0 + 0n + 1234 + .mp4
-</pre>
+### GoPro File Naming Convention
 
 <pre>
-GH<span style="color:#FFA07A">xx</span><span style="color:#32CD32">yyyy</span>.mp4
-<span style="color:#FFA07A">  xx</span> - Order of 4GB video parts
-<span style="color:#32CD32">yyyy</span> - Sequence number of video
+GX<span style="color:#FFA07A">CC</span><span style="color:#32CD32">NNNN</span>.MP4
+
+<span style="color:#FFA07A">CC</span>   - Chapter number (01, 02, ... — increments when a recording hits 4 GB)
+<span style="color:#32CD32">NNNN</span> - Recording number (increments each time you press Record)
 </pre>
+
+**Example — recording 1234 split into 3 chapters:**
+
+```
+GX011234.MP4  →  chapter 01 of recording 1234  (first ~4 GB)
+GX021234.MP4  →  chapter 02 of recording 1234  (next  ~4 GB)
+GX031234.MP4  →  chapter 03 of recording 1234  (remainder)
+```
+
+**Supported camera prefixes:** `GX` (Hero 9+ HEVC), `GH` (Hero AVC), `GS` (MAX), `GP` (older models).
+
+> **Note:** Files are sorted by recording number first, then chapter — not
+> alphabetically — so that all chapters of one recording stay together in the
+> correct playback order.
+
 
 ## Prerequisites
-
-[Mac OS X 10.11 or later](https://support.apple.com/en_CA/downloads/macos)
 
 [Python 3.6 or later](https://www.python.org/downloads/)
 
@@ -36,35 +47,95 @@ GH<span style="color:#FFA07A">xx</span><span style="color:#32CD32">yyyy</span>.m
 
 [FFMPEG 4.1 or later](https://www.ffmpeg.org/download.html)
 
+Runs on **Mac OS X 10.11+**, **Linux**, and **Windows (WSL)**.
+
+
 ## Files Included
 
-**``setup.py``** - optional script to run, it will install the pymediainfo library.
+| File | Description |
+|------|-------------|
+| `gopro_main.py` | Entry point — parse arguments and orchestrate the run |
+| `gopro_concat.py` | Core logic: grouping, sorting, concat and downconvert |
+| `get_mediainfo.py` | Reads video metadata via pymediainfo |
+| `setup.py` | Optional: installs the pymediainfo dependency |
 
-**``gopro_main.py``** - execute for initialization of the script.
-
-**``gopro_concat.py``** - the module that handles the concatantion and downconvert of the segmented GoPro files. 
-
-**``get_mediainfo.py``** - the  module that uses pymediainfo to get all the metadata on the video files. 
 
 ## Getting Started
 
-After the prerequisites are installed.
+Install the dependency (once):
 
-1. cd to the working dir for the script and execute **`` python3 gopro_main.py``** from the terminal.
+```bash
+python3 setup.py
+```
 
-2. The terminal will prompt for user input: 	
-	* 	Source Directory path
-	* 	Output Directory path
-	* 	DownConvert (Yes/No)
+Then run the script:
 
-3. Let the script run, monitor the progress by checking the logs in output folder. 
+```bash
+python3 gopro_main.py -s <source_path> -o <output_path> [options]
+```
+
+
+## Command-Line Arguments
+
+| Flag | Long form | Description |
+|------|-----------|-------------|
+| `-s` | `--source` | Path to the folder containing GoPro source files |
+| `-o` | `--output` | Path to the folder where output files will be written |
+| `-a` | `--all` | Merge all recordings into a single output file |
+| `-c` | `--downconvert` | Re-encode the output to reduce file size |
+| `-q` | `--quality` | Quality level for downconvert: `LOW`, `MID`, `HIGH` (default: `MID`) |
+| `-d` | `--debug` | Print debug information during processing |
+| `-v` | `--version` | Print version and exit |
+
+
+## Downconvert Quality Levels
+
+When using `-c`, the original GoPro HEVC stream (~45 Mbps) is re-encoded to
+H.264 using libx264. The `-q` flag controls the target bitrate:
+
+| Quality | Video bitrate | Approx. size (6 h) | Use case |
+|---------|--------------|-------------------|----------|
+| `LOW`   | 5 Mbps       | ~14 GB            | Sharing / archiving |
+| `MID`   | 10 Mbps      | ~27 GB            | General use (default) |
+| `HIGH`  | 15 Mbps      | ~41 GB            | Best quality H.264 |
+
+Output files are named with the quality level included, e.g.:
+`all_in_one_MID_20260121082421.MP4`
+
+
+## Usage Examples
+
+**Merge each recording into its own file (lossless copy):**
+```bash
+python3 gopro_main.py -s /mnt/e/_GOPRO_/ -o /mnt/e/_GOPRO_final/
+```
+
+**Merge all recordings into one file (lossless copy):**
+```bash
+python3 gopro_main.py -s /mnt/e/_GOPRO_/ -o /mnt/e/_GOPRO_final/ -a
+```
+
+**Merge all into one file + downconvert at MID quality:**
+```bash
+python3 gopro_main.py -s /mnt/e/_GOPRO_/ -o /mnt/e/_GOPRO_final/ -a -c
+```
+
+**Merge all into one file + downconvert at HIGH quality:**
+```bash
+python3 gopro_main.py -s /mnt/e/_GOPRO_/ -o /mnt/e/_GOPRO_final/ -a -c -q HIGH
+```
+
+**Per-file downconvert at LOW quality with debug output:**
+```bash
+python3 gopro_main.py -s /mnt/e/_GOPRO_/ -o /mnt/e/_GOPRO_final/ -c -q LOW -d
+```
 
 
 ## Steps in the Script
 
-1.   Make a list of all the GoPro .MP4 files in a given source directory.
-1.   Loop through the list and group files into dictionaries based on name and creation.
-1.   Get the mediainfo for these files.
-1.   Create a .txt file(s) with the full paths of files. 
-1.   Pass the .txt file to FFMPEG which concats the grouped MP4 into one .MP4. 
-1.   (Optional) Downconvert the merged file to a lower bitrate. 
+1. List all GoPro `.MP4` files in the source directory matching the naming pattern.
+2. Group files by recording number (`NNNN`); sort chapters within each group.
+3. Read mediainfo (codec, resolution, frame rate, creation date) from the first file.
+4. Write a `.txt` file with the ordered list of source paths for ffmpeg.
+5. Run ffmpeg to concatenate (and optionally re-encode) into the output `.MP4`.
+6. Check `all_in_one_output.log` (or `<NNNN>_output.log`) in the output folder for progress and errors.

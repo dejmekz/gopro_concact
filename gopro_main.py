@@ -20,13 +20,16 @@ import gopro_concat as gp
 from os import chdir
 import sys
 
-def ParseInputArguments() -> tuple[str, str, bool, bool]:
+def ParseInputArguments() -> tuple[str, str, bool, bool, bool, str]:
     parser = ArgumentParser(description="GoPro concat automation", epilog="Merge chaptered GoPro MP4 files into one")
-    parser.add_argument('-s', '--source', action='store', help='source input path', default=None, type=str)
-    parser.add_argument('-o', '--output', action='store', help='output path', default=None, type=str)
-    parser.add_argument('-a', '--all', action='store_true', help='concat all files into one file')
-    parser.add_argument('-v', '--version', action='version', help='print version information and exit', version="%(prog)s " + PROG_VERSION)
-    parser.add_argument('-d', '--debug', action='store_true', help='print debug information')
+    parser.add_argument('-s', '--source',      action='store',       help='source input path',                          default=None,  type=str)
+    parser.add_argument('-o', '--output',      action='store',       help='output path',                                default=None,  type=str)
+    parser.add_argument('-a', '--all',         action='store_true',  help='concat all files into one file')
+    parser.add_argument('-c', '--downconvert', action='store_true',  help='re-encode output to reduce file size')
+    parser.add_argument('-q', '--quality',     action='store',       help='downconvert quality: LOW (5 Mbps), MID (10 Mbps), HIGH (15 Mbps)',
+                        choices=['LOW', 'MID', 'HIGH'],              default='MID')
+    parser.add_argument('-v', '--version',     action='version',     help='print version information and exit',         version="%(prog)s " + PROG_VERSION)
+    parser.add_argument('-d', '--debug',       action='store_true',  help='print debug information')
 
     parsed_args = parser.parse_args()
 
@@ -37,9 +40,9 @@ def ParseInputArguments() -> tuple[str, str, bool, bool]:
         parser.print_help()
         sys.exit("Missing source path or output path")
 
-    return source, output, parsed_args.all, parsed_args.debug
+    return source, output, parsed_args.all, parsed_args.debug, parsed_args.downconvert, parsed_args.quality
 
-def gopro_main(source_path: str, output_path: str, all_in_one: bool, debug: bool = False) -> None:
+def gopro_main(source_path: str, output_path: str, all_in_one: bool, debug: bool = False, downconvert: bool = False, quality: str = 'MID') -> None:
     '''
     Get the user input and pass it into the concat and/or downconvert
     functions.
@@ -52,7 +55,9 @@ def gopro_main(source_path: str, output_path: str, all_in_one: bool, debug: bool
     and stitch them together with the option to also downconvert them \n \
     to a 10Mbit file. \n \
     ================================================================\n"
-    )    
+    )
+
+    downconvert_str = f'Yes ({quality})' if downconvert else 'No'
 
     print(f"\
     ================================================================\n \
@@ -60,7 +65,7 @@ def gopro_main(source_path: str, output_path: str, all_in_one: bool, debug: bool
             Source Path: {str(source_path)} \n \
             Output Path: {str(output_path)} \n \
              All in one: {str(all_in_one)} \n \
-      DownConvert (Y/N): No \n \
+      DownConvert (Y/N): {downconvert_str} \n \
     ===========================================================\n ")
 
     grouped_gopro_files = gp.get_grouped_files(source_path, debug)
@@ -71,16 +76,22 @@ def gopro_main(source_path: str, output_path: str, all_in_one: bool, debug: bool
 
     chdir(output_path)
 
+    print('Processing concat now...')
+
     if all_in_one:
-        print('Processing concat now...')
-        gp.ffmpeg_concat_as_one_file(file_numer_list, grouped_gopro_files, source_path, output_path, debug)
+        if downconvert:
+            gp.ffmpeg_concat_and_downconvert_as_one_file(file_numer_list, grouped_gopro_files, source_path, output_path, quality, debug)
+        else:
+            gp.ffmpeg_concat_as_one_file(file_numer_list, grouped_gopro_files, source_path, output_path, debug)
     else:
-        print('Processing concat now...')
         for file_number in file_numer_list:
-            gp.ffmpeg_concat_by_file_number(file_number, grouped_gopro_files, source_path, output_path, debug)
+            if downconvert:
+                gp.ffmpeg_downconvert(file_number, grouped_gopro_files, source_path, output_path, quality)
+            else:
+                gp.ffmpeg_concat_by_file_number(file_number, grouped_gopro_files, source_path, output_path, debug)
 
     print('FFMPEG process complete.')
 
 if __name__ == '__main__':
-    source, output, all_in_one, debug = ParseInputArguments()
-    gopro_main(source, output, all_in_one, debug)
+    source, output, all_in_one, debug, downconvert, quality = ParseInputArguments()
+    gopro_main(source, output, all_in_one, debug, downconvert, quality)
