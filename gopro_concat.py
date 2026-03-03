@@ -67,22 +67,13 @@ def create_datetime(encoded_date: str) -> str:
     '''
     Create datetime string values based on the encoded_time value
     contained in the mediainfo for a MP4 file.
+    Handles both "UTC 2024-01-15 12:30:45" and "2024-01-15 12:30:45" formats.
     '''
 
-    year = int(encoded_date[4:8])
-    month = int(encoded_date[9:11])
-    day = int(encoded_date[12:14])
-    hour = int(encoded_date[15:17])
-    minute = int(encoded_date[18:20])
-    second = int(encoded_date[21:23])
+    date_str = encoded_date.strip().removeprefix('UTC ').removesuffix(' UTC')
 
-    gp_datetime = datetime(year, month, day, hour, minute, second)
-    creation_date_str = gp_datetime.strftime("%Y%m%d%H%M%S")
-
-    # print(gp_datetime)
-    # print(creation_date_str)
-
-    return creation_date_str
+    gp_datetime = datetime.fromisoformat(date_str)
+    return gp_datetime.strftime("%Y%m%d%H%M%S")
 
 
 def create_ffmpeg_txtfile(file_number: str, grouped_files: dict[str, list[str]], source_path: str, output_path: str, debug: bool = False) -> Path:
