@@ -41,7 +41,7 @@ def get_grouped_files(source_path: str, debug: bool = False) -> dict[str, list[s
     if debug:
         print("FILE LIST: " + str(only_files))
 
-    pat = re.compile(r"[gGhH]{2}\d{6}\.[mMpP]{2}4")
+    pat = re.compile(r"[A-Za-z]{2}\d{6}\.[mMpP]{2}4")
 
     for file_name in only_files:
         if pat.match(file_name):

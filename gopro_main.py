@@ -66,6 +66,9 @@ def gopro_main(source_path: str, output_path: str, all_in_one: bool, debug: bool
     grouped_gopro_files = gp.get_grouped_files(source_path, debug)
     file_numer_list = sorted(list(grouped_gopro_files.keys()))
 
+    if not file_numer_list:
+        sys.exit(f"No valid GoPro MP4 files found in: {source_path}")
+
     chdir(output_path)
 
     if all_in_one:
