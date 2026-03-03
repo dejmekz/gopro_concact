@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3:*)",
+      "Bash(wc -l /Users/dejmekz/Projects/MyProjects/gopro_concact/*.py)"
+    ]
+  }
+}

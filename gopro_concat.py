@@ -38,7 +38,7 @@ def get_grouped_files(source_path: str, debug: bool = False) -> dict[str, list[s
 
     only_files = [f for f in listdir(source_path) if isfile(join(source_path, f))]
 
-    if debug is True:
+    if debug:
         print("FILE LIST: " + str(only_files))
 
     pat = re.compile(r"[gGhH]{2}\d{6}\.[mMpP]{2}4")
@@ -47,19 +47,17 @@ def get_grouped_files(source_path: str, debug: bool = False) -> dict[str, list[s
         if pat.match(file_name):
             all_gopro_files.append(file_name)
 
-    if debug is True:
+    if debug:
         print("Valid gopro files: " + str(all_gopro_files))
 
     for file_name in all_gopro_files:
         file_number = file_name[4:8]
+        grouped_gopro_files.setdefault(file_number, []).append(file_name)
 
-        if file_number not in grouped_gopro_files:
-            fstring = f"[gGhH]\\d{{2}}{file_number}\.[mM][pP]4"
-            r = re.compile(fstring)
-            gplist = sorted(list(filter(r.match, all_gopro_files)))
-            grouped_gopro_files.update({file_number:gplist})
+    for key in grouped_gopro_files:
+        grouped_gopro_files[key] = sorted(grouped_gopro_files[key])
 
-    if debug is True:
+    if debug:
         print("Grouped gopro files by part number: " + str(grouped_gopro_files))
 
     return grouped_gopro_files
@@ -98,17 +96,15 @@ def create_ffmpeg_txtfile(file_number: str, grouped_files: dict[str, list[str]],
     '''
     output_text_file_path = Path(output_path) / (file_number + '.txt')
 
-    if debug is True:
+    if debug:
         print("OUTPUT TEXT FILE PATH: " + str(output_text_file_path))
 
-    output_text_file = open(output_text_file_path, 'w')
     gprfile_list = grouped_files[file_number]
 
-    for file in gprfile_list:
-        file_stmnt = "file '" + str(Path(source_path) / file) + "'\n"
-        output_text_file.write(file_stmnt)
-
-    output_text_file.close()
+    with open(output_text_file_path, 'w') as output_text_file:
+        for file in gprfile_list:
+            file_stmnt = "file '" + str(Path(source_path) / file) + "'\n"
+            output_text_file.write(file_stmnt)
 
     return output_text_file_path
 
@@ -123,18 +119,15 @@ def create_ffmpeg_txtfile_big(file_numbers: list[str], grouped_files: dict[str, 
     '''
     output_text_file_path = Path(output_path) / 'all_in_one.txt'
 
-    if debug is True:
+    if debug:
         print("OUTPUT TEXT FILE PATH: " + str(output_text_file_path))
 
-    output_text_file = open(output_text_file_path, 'w')
-
-    for file_number in file_numbers:
-        gprfile_list = grouped_files[file_number]
-        for file in gprfile_list:
-            file_stmnt = "file '" + str(Path(source_path) / file) + "'\n"
-            output_text_file.write(file_stmnt)
-
-    output_text_file.close()
+    with open(output_text_file_path, 'w') as output_text_file:
+        for file_number in file_numbers:
+            gprfile_list = grouped_files[file_number]
+            for file in gprfile_list:
+                file_stmnt = "file '" + str(Path(source_path) / file) + "'\n"
+                output_text_file.write(file_stmnt)
 
     return output_text_file_path
 
@@ -148,7 +141,7 @@ def ffmpeg_concat_by_file_number(file_number: str, grouped_files: dict[str, list
     firstfile = grouped_files[file_number][0]
     mediainfo = media.get_mediainfo(source_path, firstfile)
 
-    if debug is True:
+    if debug:
         print("MEDIA INFO: " + str(mediainfo))
 
     encoded_date: str | None = mediainfo.get('v_encoded_date')
@@ -156,7 +149,7 @@ def ffmpeg_concat_by_file_number(file_number: str, grouped_files: dict[str, list
     if encoded_date is not None:
         creation_time = 'creation_time=' + encoded_date
         gprkey_date = create_datetime(encoded_date)
-        if debug is True:
+        if debug:
             print("CREATION TIME: " + creation_time + " [ " + encoded_date + " ]")
         mp4_output = file_number + '_' + gprkey_date[:-6] + '.MP4'
         ffmpeg_cmd: list[str] = [
@@ -172,16 +165,12 @@ def ffmpeg_concat_by_file_number(file_number: str, grouped_files: dict[str, list
                       mp4_output
                       ]
 
-    output_log = open(Path(output_path) / (file_number + '_output.log'), 'a')
-
-    sp = subprocess.Popen(ffmpeg_cmd,
-                          shell=False,
-                          stderr=output_log,
-                          stdout=output_log)
-
-    _, _ = sp.communicate(input=b'N')
-
-    output_log.close()
+    with open(Path(output_path) / (file_number + '_output.log'), 'a') as output_log:
+        sp = subprocess.Popen(ffmpeg_cmd,
+                              shell=False,
+                              stderr=output_log,
+                              stdout=output_log)
+        _, _ = sp.communicate(input=b'N')
 
 def ffmpeg_concat_as_one_file(file_numbers: list[str], grouped_files: dict[str, list[str]], source_path: str, output_path: str, debug: bool = False) -> None:
     '''
@@ -193,7 +182,7 @@ def ffmpeg_concat_as_one_file(file_numbers: list[str], grouped_files: dict[str, 
     firstfile = grouped_files[file_numbers[0]][0]
     mediainfo = media.get_mediainfo(source_path, firstfile)
 
-    if debug is True:
+    if debug:
         print("MEDIA INFO: " + str(mediainfo))
 
     encoded_date: str | None = mediainfo.get('v_encoded_date')
@@ -201,7 +190,7 @@ def ffmpeg_concat_as_one_file(file_numbers: list[str], grouped_files: dict[str, 
     if encoded_date is not None:
         creation_time = 'creation_time=' + encoded_date
         gprkey_date = create_datetime(encoded_date)
-        if debug is True:
+        if debug:
             print("CREATION TIME: " + creation_time + " [ " + encoded_date + " ]")
         mp4_output = 'all_in_one_' + gprkey_date[:-6] + '.MP4'
         ffmpeg_cmd: list[str] = [
@@ -217,16 +206,12 @@ def ffmpeg_concat_as_one_file(file_numbers: list[str], grouped_files: dict[str, 
                       mp4_output
                       ]
 
-    output_log = open(Path(output_path) / 'all_in_one_output.log', 'a')
-
-    sp = subprocess.Popen(ffmpeg_cmd,
-                          shell=False,
-                          stderr=output_log,
-                          stdout=output_log)
-
-    _, _ = sp.communicate(input=b'N')
-
-    output_log.close()
+    with open(Path(output_path) / 'all_in_one_output.log', 'a') as output_log:
+        sp = subprocess.Popen(ffmpeg_cmd,
+                              shell=False,
+                              stderr=output_log,
+                              stdout=output_log)
+        _, _ = sp.communicate(input=b'N')
 
 def ffmpeg_downconvert(gprkey: str, gopr_dict: dict[str, list[str]], source_path: str, output_path: str) -> None:
     '''
@@ -257,8 +242,6 @@ def ffmpeg_downconvert(gprkey: str, gopr_dict: dict[str, list[str]], source_path
     print("MP4 SOURCE:" + mp4_source)
     print("MP4 OUTPUT:" + mp4_output)
 
-    output_log = open(Path(output_path) / (gprkey + '_output.log'), 'a')
-
     ffmpeg_cmd: list[str] = [
           'ffmpeg', '-i', mp4_source, '-map', '0:0',
           '-map', '0:1', '-c:a', a_format, '-ab', '128k',
@@ -275,9 +258,7 @@ def ffmpeg_downconvert(gprkey: str, gopr_dict: dict[str, list[str]], source_path
           '-keyint_min', '60', '-g', '600', '-qmin', '3', '-qmax',
           '51', '-metadata', creation_time, '-sn', '-y', mp4_output]
 
-    sp = subprocess.Popen(ffmpeg_cmd, shell=False,
-                      stderr=output_log, stdout=output_log)
-
-    _, _ = sp.communicate(input=b'N')
-
-    output_log.close()
+    with open(Path(output_path) / (gprkey + '_output.log'), 'a') as output_log:
+        sp = subprocess.Popen(ffmpeg_cmd, shell=False,
+                              stderr=output_log, stdout=output_log)
+        _, _ = sp.communicate(input=b'N')
