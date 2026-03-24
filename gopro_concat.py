@@ -32,6 +32,12 @@ QUALITY_BITRATES: dict[str, str] = {
     'HIGH': '15000k',
 }
 
+_ffmpeg_bin: str = 'ffmpeg'
+
+def set_ffmpeg_path(path: str) -> None:
+    global _ffmpeg_bin
+    _ffmpeg_bin = path
+
 def get_grouped_files(source_path: str, debug: bool = False) -> dict[str, list[str]]:
     '''
     Create a list of all the MP4 files in the given Source Dir.
@@ -150,14 +156,14 @@ def ffmpeg_concat_by_file_number(file_number: str, grouped_files: dict[str, list
             print("CREATION TIME: " + creation_time + " [ " + encoded_date + " ]")
         mp4_output = file_number + '_' + gprkey_date[:-6] + '.MP4'
         ffmpeg_cmd: list[str] = [
-                      'ffmpeg', '-safe', '0', '-f', 'concat', '-i',
+                      _ffmpeg_bin, '-safe', '0', '-f', 'concat', '-i',
                       str(gpr_txt_path), '-c', 'copy', '-metadata', creation_time,
                       mp4_output
                       ]
     else:
         mp4_output = file_number + '.MP4'
         ffmpeg_cmd = [
-                      'ffmpeg', '-safe', '0', '-f', 'concat', '-i',
+                      _ffmpeg_bin, '-safe', '0', '-f', 'concat', '-i',
                       str(gpr_txt_path), '-c', 'copy',
                       mp4_output
                       ]
@@ -191,14 +197,14 @@ def ffmpeg_concat_as_one_file(file_numbers: list[str], grouped_files: dict[str, 
             print("CREATION TIME: " + creation_time + " [ " + encoded_date + " ]")
         mp4_output = 'all_in_one_' + gprkey_date[:-6] + '.MP4'
         ffmpeg_cmd: list[str] = [
-                      'ffmpeg', '-safe', '0', '-f', 'concat', '-i',
+                      _ffmpeg_bin, '-safe', '0', '-f', 'concat', '-i',
                       str(gpr_txt_path), '-c', 'copy', '-metadata', creation_time,
                       mp4_output
                       ]
     else:
         mp4_output = 'all_in_one.MP4'
         ffmpeg_cmd = [
-                      'ffmpeg', '-safe', '0', '-f', 'concat', '-i',
+                      _ffmpeg_bin, '-safe', '0', '-f', 'concat', '-i',
                       str(gpr_txt_path), '-c', 'copy',
                       mp4_output
                       ]
@@ -248,7 +254,7 @@ def ffmpeg_concat_and_downconvert_as_one_file(file_numbers: list[str], grouped_f
     metadata_args: list[str] = ['-metadata', creation_time] if creation_time is not None else []
 
     ffmpeg_cmd: list[str] = [
-        'ffmpeg', '-y', '-safe', '0', '-f', 'concat', '-i', str(gpr_txt_path),
+        _ffmpeg_bin, '-y', '-safe', '0', '-f', 'concat', '-i', str(gpr_txt_path),
         '-map', '0:0', '-map', '0:1',
         '-c:a', a_format, '-ab', '128k',
         '-strict', '-2', '-async', '1',
@@ -308,7 +314,7 @@ def ffmpeg_downconvert(gprkey: str, gopr_dict: dict[str, list[str]], source_path
     metadata_args: list[str] = ['-metadata', creation_time] if creation_time is not None else []
 
     ffmpeg_cmd: list[str] = [
-          'ffmpeg', '-y', '-i', mp4_source, '-map', '0:0',
+          _ffmpeg_bin, '-y', '-i', mp4_source, '-map', '0:0',
           '-map', '0:1', '-c:a', a_format, '-ab', '128k',
           '-strict', '-2', '-async', '1', '-c:v', 'libx264',
           '-b:v', bitrate, '-maxrate', bitrate, '-bufsize', bufsize,

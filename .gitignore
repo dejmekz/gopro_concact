@@ -23,7 +23,7 @@ ENV/
 .DS_Store
 
 # IDE
-.vscode/settings.json
+.vscode/
 .idea/
 
 # Project runtime artifacts

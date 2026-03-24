@@ -20,7 +20,7 @@ import gopro_concat as gp
 from os import chdir
 import sys
 
-def ParseInputArguments() -> tuple[str, str, bool, bool, bool, str]:
+def ParseInputArguments() -> tuple[str, str, bool, bool, bool, str, str | None]:
     parser = ArgumentParser(description="GoPro concat automation", epilog="Merge chaptered GoPro MP4 files into one")
     parser.add_argument('-s', '--source',      action='store',       help='source input path',                          default=None,  type=str)
     parser.add_argument('-o', '--output',      action='store',       help='output path',                                default=None,  type=str)
@@ -30,6 +30,7 @@ def ParseInputArguments() -> tuple[str, str, bool, bool, bool, str]:
                         choices=['LOW', 'MID', 'HIGH'],              default='MID')
     parser.add_argument('-v', '--version',     action='version',     help='print version information and exit',         version="%(prog)s " + PROG_VERSION)
     parser.add_argument('-d', '--debug',       action='store_true',  help='print debug information')
+    parser.add_argument('--ffmpeg',            action='store',       help='path to ffmpeg executable (default: ffmpeg from PATH)', default=None, type=str)
 
     parsed_args = parser.parse_args()
 
@@ -40,7 +41,7 @@ def ParseInputArguments() -> tuple[str, str, bool, bool, bool, str]:
         parser.print_help()
         sys.exit("Missing source path or output path")
 
-    return source, output, parsed_args.all, parsed_args.debug, parsed_args.downconvert, parsed_args.quality
+    return source, output, parsed_args.all, parsed_args.debug, parsed_args.downconvert, parsed_args.quality, parsed_args.ffmpeg
 
 def gopro_main(source_path: str, output_path: str, all_in_one: bool, debug: bool = False, downconvert: bool = False, quality: str = 'MID') -> None:
     '''
@@ -93,5 +94,7 @@ def gopro_main(source_path: str, output_path: str, all_in_one: bool, debug: bool
     print('FFMPEG process complete.')
 
 if __name__ == '__main__':
-    source, output, all_in_one, debug, downconvert, quality = ParseInputArguments()
+    source, output, all_in_one, debug, downconvert, quality, ffmpeg_path = ParseInputArguments()
+    if ffmpeg_path is not None:
+        gp.set_ffmpeg_path(ffmpeg_path)
     gopro_main(source, output, all_in_one, debug, downconvert, quality)

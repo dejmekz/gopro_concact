@@ -57,18 +57,41 @@ Runs on **Mac OS X 10.11+**, **Linux**, and **Windows (WSL)**.
 | `gopro_main.py` | Entry point — parse arguments and orchestrate the run |
 | `gopro_concat.py` | Core logic: grouping, sorting, concat and downconvert |
 | `get_mediainfo.py` | Reads video metadata via pymediainfo |
-| `setup.py` | Optional: installs the pymediainfo dependency |
+| `requirements.txt` | Python dependencies (`pymediainfo`) |
+| `Makefile` | Shortcuts for installing dependencies (`make install`, `make install-wsl`, …) |
+| `setup.py` | Cross-platform setup script (Windows / WSL / Linux) |
+| `setup_wsl.sh` | WSL/Linux shell setup script — installs system packages and Python dependencies |
 
 
 ## Getting Started
 
-Install the dependency (once):
+### Install dependencies
 
+**Option A — make (recommended):**
+```bash
+make install         # pip install -r requirements.txt  (all platforms)
+make install-script  # python3 setup.py                 (auto-detects OS)
+make install-wsl     # bash setup_wsl.sh                (WSL / Linux only)
+```
+
+**Option B — pip directly (all platforms):**
+```bash
+pip install -r requirements.txt
+```
+> On Windows, ffmpeg must be installed separately: https://www.ffmpeg.org/download.html
+
+**Option C — Python setup script (detects Windows / WSL / Linux automatically):**
 ```bash
 python3 setup.py
 ```
 
-Then run the script:
+**Option D — WSL/Linux shell script:**
+```bash
+bash setup_wsl.sh
+```
+Installs `python3`, `pip`, `ffmpeg`, `libmediainfo-dev` via `apt`, then `pymediainfo` via pip.
+
+### Run the script
 
 ```bash
 python3 gopro_main.py -s <source_path> -o <output_path> [options]
@@ -86,6 +109,7 @@ python3 gopro_main.py -s <source_path> -o <output_path> [options]
 | `-q` | `--quality` | Quality level for downconvert: `LOW`, `MID`, `HIGH` (default: `MID`) |
 | `-d` | `--debug` | Print debug information during processing |
 | `-v` | `--version` | Print version and exit |
+| | `--ffmpeg` | Path to ffmpeg executable (default: `ffmpeg` from `PATH`) |
 
 
 ## Downconvert Quality Levels
@@ -128,6 +152,16 @@ python3 gopro_main.py -s /mnt/e/_GOPRO_/ -o /mnt/e/_GOPRO_final/ -a -c -q HIGH
 **Per-file downconvert at LOW quality with debug output:**
 ```bash
 python3 gopro_main.py -s /mnt/e/_GOPRO_/ -o /mnt/e/_GOPRO_final/ -c -q LOW -d
+```
+
+**Use ffmpeg from a custom path (e.g. not on PATH):**
+```bash
+python3 gopro_main.py -s /mnt/e/_GOPRO_/ -o /mnt/e/_GOPRO_final/ --ffmpeg /opt/ffmpeg/bin/ffmpeg
+```
+
+On Windows:
+```bash
+python3 gopro_main.py -s D:\GoPro -o D:\Output --ffmpeg C:\tools\ffmpeg\bin\ffmpeg.exe
 ```
 
 
