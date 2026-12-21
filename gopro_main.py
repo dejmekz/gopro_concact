@@ -18,6 +18,7 @@ PROG_VERSION = "0.5"
 from argparse import ArgumentParser
 import gopro_concat as gp
 from os import chdir
+from pathlib import Path
 import sys
 
 def ParseInputArguments() -> tuple[str, str, bool, bool, bool, str, str | None]:
@@ -69,6 +70,11 @@ def gopro_main(source_path: str, output_path: str, all_in_one: bool, debug: bool
       DownConvert (Y/N): {downconvert_str} \n \
     ===========================================================\n ")
 
+    # Absolute paths: the work below runs with output_path as the current
+    # directory, where a relative source path would point somewhere else.
+    source_path = str(Path(source_path).resolve())
+    output_path = str(Path(output_path).resolve())
+
     grouped_gopro_files = gp.get_grouped_files(source_path, debug)
     file_numer_list = sorted(list(grouped_gopro_files.keys()))
 
@@ -79,18 +85,21 @@ def gopro_main(source_path: str, output_path: str, all_in_one: bool, debug: bool
 
     print('Processing concat now...')
 
+    ok = True
     if all_in_one:
         if downconvert:
-            gp.ffmpeg_concat_and_downconvert_as_one_file(file_numer_list, grouped_gopro_files, source_path, output_path, quality, debug)
+            ok = gp.ffmpeg_concat_and_downconvert_as_one_file(file_numer_list, grouped_gopro_files, source_path, output_path, quality, debug)
         else:
-            gp.ffmpeg_concat_as_one_file(file_numer_list, grouped_gopro_files, source_path, output_path, debug)
+            ok = gp.ffmpeg_concat_as_one_file(file_numer_list, grouped_gopro_files, source_path, output_path, debug)
     else:
         for file_number in file_numer_list:
             if downconvert:
-                gp.ffmpeg_downconvert(file_number, grouped_gopro_files, source_path, output_path, quality)
+                ok = gp.ffmpeg_downconvert(file_number, grouped_gopro_files, source_path, output_path, quality) and ok
             else:
-                gp.ffmpeg_concat_by_file_number(file_number, grouped_gopro_files, source_path, output_path, debug)
+                ok = gp.ffmpeg_concat_by_file_number(file_number, grouped_gopro_files, source_path, output_path, debug) and ok
 
+    if not ok:
+        sys.exit('FFMPEG process finished with errors.')
     print('FFMPEG process complete.')
 
 if __name__ == '__main__':

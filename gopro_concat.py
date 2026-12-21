@@ -38,6 +38,25 @@ def set_ffmpeg_path(path: str) -> None:
     global _ffmpeg_bin
     _ffmpeg_bin = path
 
+def _concat_entry(path: Path) -> str:
+    '''One line of an ffmpeg concat list; a quote is written as '\\''.'''
+    return "file '" + str(path).replace("'", "'\\''") + "'\n"
+
+
+def run_ffmpeg(ffmpeg_cmd: list[str], log_path: Path) -> bool:
+    '''
+    Run ffmpeg with its output appended to log_path. stdin is closed, so
+    ffmpeg never waits on a prompt. Returns False and says so when it fails.
+    '''
+    with open(log_path, 'a') as output_log:
+        result = subprocess.run(ffmpeg_cmd, stdin=subprocess.DEVNULL,
+                                stdout=output_log, stderr=output_log)
+    if result.returncode != 0:
+        print(f"FFMPEG failed (exit code {result.returncode}), see {log_path}")
+        return False
+    return True
+
+
 def get_grouped_files(source_path: str, debug: bool = False) -> dict[str, list[str]]:
     '''
     Create a list of all the MP4 files in the given Source Dir.
@@ -56,7 +75,7 @@ def get_grouped_files(source_path: str, debug: bool = False) -> dict[str, list[s
     pat = re.compile(r"[A-Za-z]{2}\d{6}\.[mMpP]{2}4")
 
     for file_name in only_files:
-        if pat.match(file_name):
+        if pat.fullmatch(file_name):
             all_gopro_files.append(file_name)
 
     if debug:
@@ -106,8 +125,7 @@ def create_ffmpeg_txtfile(file_number: str, grouped_files: dict[str, list[str]],
 
     with open(output_text_file_path, 'w') as output_text_file:
         for file in gprfile_list:
-            file_stmnt = "file '" + str(Path(source_path) / file) + "'\n"
-            output_text_file.write(file_stmnt)
+            output_text_file.write(_concat_entry(Path(source_path) / file))
 
     return output_text_file_path
 
@@ -129,12 +147,11 @@ def create_ffmpeg_txtfile_big(file_numbers: list[str], grouped_files: dict[str, 
         for file_number in file_numbers:
             gprfile_list = grouped_files[file_number]
             for file in gprfile_list:
-                file_stmnt = "file '" + str(Path(source_path) / file) + "'\n"
-                output_text_file.write(file_stmnt)
+                output_text_file.write(_concat_entry(Path(source_path) / file))
 
     return output_text_file_path
 
-def ffmpeg_concat_by_file_number(file_number: str, grouped_files: dict[str, list[str]], source_path: str, output_path: str, debug: bool = False) -> None:
+def ffmpeg_concat_by_file_number(file_number: str, grouped_files: dict[str, list[str]], source_path: str, output_path: str, debug: bool = False) -> bool:
     '''
     Use FFMPEG subprocess call to merge a set of MP4 files.
     '''
@@ -156,26 +173,24 @@ def ffmpeg_concat_by_file_number(file_number: str, grouped_files: dict[str, list
             print("CREATION TIME: " + creation_time + " [ " + encoded_date + " ]")
         mp4_output = file_number + '_' + gprkey_date[:-6] + '.MP4'
         ffmpeg_cmd: list[str] = [
-                      _ffmpeg_bin, '-safe', '0', '-f', 'concat', '-i',
+                      _ffmpeg_bin, '-n', '-safe', '0', '-f', 'concat', '-i',
                       str(gpr_txt_path), '-c', 'copy', '-metadata', creation_time,
                       mp4_output
                       ]
     else:
         mp4_output = file_number + '.MP4'
         ffmpeg_cmd = [
-                      _ffmpeg_bin, '-safe', '0', '-f', 'concat', '-i',
+                      _ffmpeg_bin, '-n', '-safe', '0', '-f', 'concat', '-i',
                       str(gpr_txt_path), '-c', 'copy',
                       mp4_output
                       ]
 
-    with open(Path(output_path) / (file_number + '_output.log'), 'a') as output_log:
-        sp = subprocess.Popen(ffmpeg_cmd,
-                              shell=False,
-                              stderr=output_log,
-                              stdout=output_log)
-        _, _ = sp.communicate(input=b'N')
+    if (Path(output_path) / mp4_output).exists():
+        print(f"{mp4_output} already exists, skipping concat")
+        return True
+    return run_ffmpeg(ffmpeg_cmd, Path(output_path) / (file_number + '_output.log'))
 
-def ffmpeg_concat_as_one_file(file_numbers: list[str], grouped_files: dict[str, list[str]], source_path: str, output_path: str, debug: bool = False) -> None:
+def ffmpeg_concat_as_one_file(file_numbers: list[str], grouped_files: dict[str, list[str]], source_path: str, output_path: str, debug: bool = False) -> bool:
     '''
     Use FFMPEG subprocess call to merge a set of MP4 files.
     '''
@@ -197,26 +212,24 @@ def ffmpeg_concat_as_one_file(file_numbers: list[str], grouped_files: dict[str, 
             print("CREATION TIME: " + creation_time + " [ " + encoded_date + " ]")
         mp4_output = 'all_in_one_' + gprkey_date[:-6] + '.MP4'
         ffmpeg_cmd: list[str] = [
-                      _ffmpeg_bin, '-safe', '0', '-f', 'concat', '-i',
+                      _ffmpeg_bin, '-n', '-safe', '0', '-f', 'concat', '-i',
                       str(gpr_txt_path), '-c', 'copy', '-metadata', creation_time,
                       mp4_output
                       ]
     else:
         mp4_output = 'all_in_one.MP4'
         ffmpeg_cmd = [
-                      _ffmpeg_bin, '-safe', '0', '-f', 'concat', '-i',
+                      _ffmpeg_bin, '-n', '-safe', '0', '-f', 'concat', '-i',
                       str(gpr_txt_path), '-c', 'copy',
                       mp4_output
                       ]
 
-    with open(Path(output_path) / 'all_in_one_output.log', 'a') as output_log:
-        sp = subprocess.Popen(ffmpeg_cmd,
-                              shell=False,
-                              stderr=output_log,
-                              stdout=output_log)
-        _, _ = sp.communicate(input=b'N')
+    if (Path(output_path) / mp4_output).exists():
+        print(f"{mp4_output} already exists, skipping concat")
+        return True
+    return run_ffmpeg(ffmpeg_cmd, Path(output_path) / 'all_in_one_output.log')
 
-def ffmpeg_concat_and_downconvert_as_one_file(file_numbers: list[str], grouped_files: dict[str, list[str]], source_path: str, output_path: str, quality: str = 'MID', debug: bool = False) -> None:
+def ffmpeg_concat_and_downconvert_as_one_file(file_numbers: list[str], grouped_files: dict[str, list[str]], source_path: str, output_path: str, quality: str = 'MID', debug: bool = False) -> bool:
     '''
     Concat all GoPro files and downconvert in a single ffmpeg pass.
     quality: 'LOW' (5 Mbps), 'MID' (10 Mbps), 'HIGH' (15 Mbps)
@@ -272,13 +285,10 @@ def ffmpeg_concat_and_downconvert_as_one_file(file_numbers: list[str], grouped_f
         '-sn', mp4_output
     ]
 
-    with open(Path(output_path) / 'all_in_one_output.log', 'a') as output_log:
-        sp = subprocess.Popen(ffmpeg_cmd, shell=False,
-                              stderr=output_log, stdout=output_log)
-        _, _ = sp.communicate()
+    return run_ffmpeg(ffmpeg_cmd, Path(output_path) / 'all_in_one_output.log')
 
 
-def ffmpeg_downconvert(gprkey: str, gopr_dict: dict[str, list[str]], source_path: str, output_path: str, quality: str = 'MID') -> None:
+def ffmpeg_downconvert(gprkey: str, gopr_dict: dict[str, list[str]], source_path: str, output_path: str, quality: str = 'MID') -> bool:
     '''
     Use a FFMPEG subprocess call to downconvert a merged MP4 file.
     quality: 'LOW' (5 Mbps), 'MID' (10 Mbps), 'HIGH' (15 Mbps)
@@ -287,7 +297,9 @@ def ffmpeg_downconvert(gprkey: str, gopr_dict: dict[str, list[str]], source_path
     firstfile = gopr_dict[gprkey][0]
     mediainfo = media.get_mediainfo(source_path, firstfile)
 
-    ffmpeg_concat_by_file_number(gprkey, gopr_dict, source_path, output_path)
+    # An existing merged file from an earlier run is reused (-n keeps it).
+    if not ffmpeg_concat_by_file_number(gprkey, gopr_dict, source_path, output_path):
+        return False
 
     bitrate = QUALITY_BITRATES[quality]
     bufsize = str(int(bitrate[:-1]) * 2) + 'k'
@@ -329,7 +341,4 @@ def ffmpeg_downconvert(gprkey: str, gopr_dict: dict[str, list[str]], source_path
           '-keyint_min', '60', '-g', '600', '-qmin', '3', '-qmax',
           '51', *metadata_args, '-sn', mp4_output]
 
-    with open(Path(output_path) / (gprkey + '_output.log'), 'a') as output_log:
-        sp = subprocess.Popen(ffmpeg_cmd, shell=False,
-                              stderr=output_log, stdout=output_log)
-        _, _ = sp.communicate()
+    return run_ffmpeg(ffmpeg_cmd, Path(output_path) / (gprkey + '_output.log'))
