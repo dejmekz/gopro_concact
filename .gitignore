@@ -29,3 +29,6 @@ ENV/
 # Project runtime artifacts
 *.log
 *.txt.bak
+
+# Claude Code personal settings
+.claude/settings.local.json
